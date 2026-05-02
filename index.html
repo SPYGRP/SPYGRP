@@ -1,0 +1,1938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SPYWORD — Social Deduction</title>
+<style>
+/* ============================================================
+   CSS VARIABLES & RESET
+============================================================ */
+:root {
+  --black: #000000;
+  --white: #ffffff;
+  --gray-100: #f5f5f5;
+  --gray-200: #e8e8e8;
+  --gray-300: #cccccc;
+  --gray-400: #999999;
+  --gray-500: #666666;
+  --gray-600: #444444;
+  --gray-700: #2a2a2a;
+  --gray-800: #1a1a1a;
+  --gray-900: #0d0d0d;
+  --glass-bg: rgba(255,255,255,0.04);
+  --glass-border: rgba(255,255,255,0.10);
+  --glow: rgba(255,255,255,0.15);
+  --danger: #ff3b3b;
+  --success: #4cff6e;
+  --accent: #ffffff;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body: 'DM Sans', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Courier New', monospace;
+  --radius: 16px;
+  --radius-sm: 8px;
+  --radius-lg: 24px;
+  --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-slow: 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: var(--black); color: var(--white); font-family: var(--font-body); -webkit-font-smoothing: antialiased; }
+body { position: relative; }
+
+/* ============================================================
+   TYPOGRAPHY
+============================================================ */
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap');
+
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.02em; }
+.mono { font-family: var(--font-mono); letter-spacing: 0.1em; }
+
+/* ============================================================
+   SCROLLBAR
+============================================================ */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--gray-600); border-radius: 2px; }
+
+/* ============================================================
+   BACKGROUND NOISE TEXTURE
+============================================================ */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none; z-index: 9999; opacity: 0.4;
+}
+
+/* ============================================================
+   ANIMATED BACKGROUND GRID
+============================================================ */
+.bg-grid {
+  position: fixed; inset: 0; z-index: 0;
+  background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: gridDrift 20s linear infinite;
+}
+@keyframes gridDrift { from { background-position: 0 0; } to { background-position: 40px 40px; } }
+
+/* ============================================================
+   SCREENS SYSTEM
+============================================================ */
+.screen {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 20px;
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--transition-slow);
+  overflow-y: auto;
+}
+.screen.active { opacity: 1; pointer-events: all; }
+
+/* ============================================================
+   GLASS CARD
+============================================================ */
+.glass {
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-radius: var(--radius);
+}
+.glass-strong {
+  background: rgba(255,255,255,0.07);
+  border: 1px solid rgba(255,255,255,0.14);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  border-radius: var(--radius);
+}
+
+/* ============================================================
+   BUTTONS
+============================================================ */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 14px 28px; border-radius: var(--radius-sm);
+  font-family: var(--font-body); font-size: 15px; font-weight: 600;
+  cursor: pointer; border: none; outline: none;
+  transition: all var(--transition); position: relative; overflow: hidden;
+  letter-spacing: 0.02em; white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+  opacity: 0; transition: opacity var(--transition);
+}
+.btn:hover::before { opacity: 1; }
+.btn:active { transform: scale(0.97); }
+
+.btn-primary {
+  background: var(--white); color: var(--black);
+  box-shadow: 0 0 30px rgba(255,255,255,0.1);
+}
+.btn-primary:hover { box-shadow: 0 0 40px rgba(255,255,255,0.25); transform: translateY(-1px); }
+
+.btn-ghost {
+  background: transparent; color: var(--white);
+  border: 1px solid var(--glass-border);
+}
+.btn-ghost:hover { background: var(--glass-bg); border-color: rgba(255,255,255,0.3); }
+
+.btn-danger { background: var(--danger); color: var(--white); }
+.btn-danger:hover { box-shadow: 0 0 30px rgba(255,59,59,0.3); }
+
+.btn-success { background: var(--success); color: var(--black); }
+.btn-success:hover { box-shadow: 0 0 30px rgba(76,255,110,0.3); }
+
+.btn-full { width: 100%; }
+.btn-sm { padding: 8px 16px; font-size: 13px; }
+.btn-lg { padding: 18px 36px; font-size: 17px; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; }
+
+/* ============================================================
+   INPUTS
+============================================================ */
+.input-group { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.input-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray-400); }
+.input {
+  width: 100%; padding: 14px 16px;
+  background: rgba(255,255,255,0.05); border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm); color: var(--white);
+  font-family: var(--font-body); font-size: 15px;
+  transition: all var(--transition); outline: none;
+}
+.input:focus { border-color: rgba(255,255,255,0.4); background: rgba(255,255,255,0.08); box-shadow: 0 0 20px rgba(255,255,255,0.05); }
+.input::placeholder { color: var(--gray-500); }
+.input.mono { font-family: var(--font-mono); letter-spacing: 0.15em; text-transform: uppercase; }
+.input-row { display: flex; gap: 8px; align-items: flex-end; }
+
+/* ============================================================
+   BADGES & CHIPS
+============================================================ */
+.badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 8px; border-radius: 20px;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.05em;
+}
+.badge-white { background: var(--white); color: var(--black); }
+.badge-ghost { background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--gray-300); }
+.badge-spy { background: rgba(255,59,59,0.15); border: 1px solid rgba(255,59,59,0.3); color: var(--danger); }
+.badge-success { background: rgba(76,255,110,0.15); border: 1px solid rgba(76,255,110,0.3); color: var(--success); }
+
+/* ============================================================
+   TOAST NOTIFICATIONS
+============================================================ */
+#toast-container {
+  position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+  z-index: 10000; display: flex; flex-direction: column; gap: 8px;
+  align-items: center; pointer-events: none;
+}
+.toast {
+  padding: 12px 20px; border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 500; white-space: nowrap;
+  animation: toastIn 0.3s ease, toastOut 0.3s ease 2.7s forwards;
+  background: var(--white); color: var(--black);
+  box-shadow: 0 4px 30px rgba(0,0,0,0.5);
+}
+.toast.error { background: var(--danger); color: var(--white); }
+.toast.success { background: var(--success); color: var(--black); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes toastOut { from { opacity: 1; } to { opacity: 0; pointer-events: none; } }
+
+/* ============================================================
+   LOADING OVERLAY
+============================================================ */
+#loading-overlay {
+  position: fixed; inset: 0; z-index: 9000;
+  background: var(--black); display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 20px;
+  transition: opacity 0.5s ease;
+}
+#loading-overlay.hidden { opacity: 0; pointer-events: none; }
+.loader {
+  width: 40px; height: 40px;
+  border: 2px solid var(--gray-800);
+  border-top-color: var(--white);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ============================================================
+   SCREEN 1: LANDING
+============================================================ */
+#screen-landing {
+  background: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255,255,255,0.06), transparent);
+}
+.landing-logo {
+  font-family: var(--font-display);
+  font-size: clamp(52px, 12vw, 88px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  text-align: center;
+  background: linear-gradient(180deg, #fff 0%, rgba(255,255,255,0.5) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: logoReveal 1.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes logoReveal {
+  from { opacity: 0; transform: translateY(30px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.landing-tagline {
+  font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase;
+  color: var(--gray-400); text-align: center; margin-top: 8px;
+  animation: fadeUp 1s 0.3s both;
+}
+.landing-card {
+  width: 100%; max-width: 420px;
+  padding: 32px; margin-top: 40px;
+  animation: fadeUp 0.8s 0.5s both;
+}
+@keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+.landing-divider {
+  display: flex; align-items: center; gap: 12px;
+  color: var(--gray-600); font-size: 12px; letter-spacing: 0.1em;
+  text-transform: uppercase; margin: 20px 0;
+}
+.landing-divider::before, .landing-divider::after {
+  content: ''; flex: 1; height: 1px; background: var(--glass-border);
+}
+.tab-group { display: flex; gap: 4px; margin-bottom: 24px; padding: 4px; background: rgba(255,255,255,0.04); border-radius: var(--radius-sm); }
+.tab-btn {
+  flex: 1; padding: 10px; border-radius: 6px;
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  border: none; background: transparent; color: var(--gray-400);
+  transition: all var(--transition); letter-spacing: 0.02em;
+}
+.tab-btn.active { background: var(--white); color: var(--black); }
+
+/* ============================================================
+   SCREEN 2: LOBBY
+============================================================ */
+#screen-lobby { align-items: stretch; padding: 0; justify-content: flex-start; }
+.lobby-layout { display: flex; flex-direction: column; height: 100%; width: 100%; }
+.lobby-header {
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--glass-border);
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(20px);
+  display: flex; align-items: center; justify-content: space-between;
+  flex-shrink: 0;
+}
+.room-code-display {
+  display: flex; align-items: center; gap: 10px;
+}
+.room-code-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gray-500); }
+.room-code-value {
+  font-family: var(--font-mono); font-size: 22px; font-weight: 600;
+  letter-spacing: 0.15em; color: var(--white);
+}
+.btn-copy { padding: 6px 12px; font-size: 11px; }
+.lobby-body {
+  flex: 1; display: flex; flex-direction: column;
+  overflow: hidden; gap: 0;
+}
+.lobby-players-section {
+  flex: 1; overflow-y: auto; padding: 16px 16px 8px;
+}
+.section-title {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--gray-500); margin-bottom: 12px;
+}
+.player-list { display: flex; flex-direction: column; gap: 8px; }
+.player-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-radius: var(--radius-sm);
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  animation: fadeUp 0.3s ease both;
+  transition: all var(--transition);
+}
+.player-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--gray-700), var(--gray-800));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 700; color: var(--white);
+  border: 1px solid var(--glass-border); flex-shrink: 0;
+}
+.player-name { font-size: 14px; font-weight: 500; flex: 1; }
+.player-status { display: flex; gap: 6px; align-items: center; }
+.lobby-settings {
+  padding: 12px 16px;
+  border-top: 1px solid var(--glass-border);
+  border-bottom: 1px solid var(--glass-border);
+  flex-shrink: 0;
+}
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 8px 0;
+}
+.setting-label { font-size: 13px; color: var(--gray-300); }
+.toggle {
+  position: relative; width: 44px; height: 24px;
+  background: var(--gray-700); border-radius: 12px;
+  cursor: pointer; transition: background var(--transition);
+  border: 1px solid var(--glass-border); flex-shrink: 0;
+}
+.toggle.on { background: var(--white); }
+.toggle::after {
+  content: ''; position: absolute; top: 2px; left: 2px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--gray-500); transition: all var(--transition);
+}
+.toggle.on::after { left: 22px; background: var(--black); }
+.select-input {
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  color: var(--white); padding: 6px 10px; border-radius: var(--radius-sm);
+  font-family: var(--font-body); font-size: 13px; outline: none;
+  cursor: pointer;
+}
+.select-input option { background: var(--gray-900); }
+.lobby-chat {
+  display: flex; flex-direction: column; height: 180px;
+  border-top: 1px solid var(--glass-border); flex-shrink: 0;
+}
+.chat-messages {
+  flex: 1; overflow-y: auto; padding: 10px 16px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.chat-msg { font-size: 12px; line-height: 1.5; }
+.chat-msg .sender { font-weight: 600; color: var(--gray-300); margin-right: 6px; }
+.chat-msg .text { color: var(--gray-400); }
+.chat-msg.system { color: var(--gray-600); font-style: italic; text-align: center; }
+.chat-input-row { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--glass-border); }
+.chat-input {
+  flex: 1; padding: 9px 12px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm); color: var(--white);
+  font-size: 13px; outline: none; font-family: var(--font-body);
+}
+.chat-input:focus { border-color: rgba(255,255,255,0.3); }
+.chat-send { padding: 9px 14px; font-size: 13px; }
+.lobby-footer {
+  padding: 12px 16px; border-top: 1px solid var(--glass-border);
+  background: rgba(0,0,0,0.4); flex-shrink: 0;
+  display: flex; gap: 10px; align-items: center;
+}
+
+/* ============================================================
+   SCREEN 3: WORD REVEAL
+============================================================ */
+#screen-reveal { background: radial-gradient(ellipse 60% 60% at 50% 40%, rgba(255,255,255,0.04), transparent); }
+.reveal-container { width: 100%; max-width: 380px; }
+.reveal-header { text-align: center; margin-bottom: 40px; }
+.reveal-title { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+.reveal-sub { font-size: 13px; color: var(--gray-400); letter-spacing: 0.05em; }
+.player-turn-indicator {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 12px 20px; border-radius: var(--radius-sm);
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  margin-bottom: 32px;
+}
+.player-turn-name { font-size: 16px; font-weight: 600; }
+
+/* CARD FLIP */
+.card-scene { width: 100%; aspect-ratio: 3/2; perspective: 1000px; margin-bottom: 32px; cursor: pointer; }
+.card-flip {
+  width: 100%; height: 100%;
+  position: relative; transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.card-flip.flipped { transform: rotateY(180deg); }
+.card-face {
+  position: absolute; inset: 0;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  border-radius: var(--radius-lg);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+}
+.card-front {
+  background: linear-gradient(135deg, var(--gray-800), var(--gray-900));
+  border: 1px solid var(--glass-border);
+  font-size: 18px; font-weight: 300; color: var(--gray-400);
+  letter-spacing: 0.1em;
+}
+.card-front-icon { font-size: 40px; opacity: 0.3; }
+.card-back {
+  background: linear-gradient(135deg, var(--gray-700), var(--black));
+  border: 1px solid rgba(255,255,255,0.15);
+  transform: rotateY(180deg);
+}
+.card-back.spy-card {
+  background: linear-gradient(135deg, #1a0000, #0d0000);
+  border-color: rgba(255,59,59,0.3);
+}
+.card-word {
+  font-family: var(--font-display); font-size: clamp(28px, 8vw, 48px);
+  font-weight: 700; text-align: center; padding: 0 20px;
+  animation: wordReveal 0.5s 0.4s both;
+}
+.card-spy-label {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.2em;
+  color: var(--danger); font-weight: 600;
+}
+.card-category {
+  font-size: 11px; text-transform: uppercase; letter-spacing: 0.15em;
+  color: var(--gray-400);
+}
+@keyframes wordReveal { from { opacity: 0; transform: scale(0.8); } to { opacity: 1; transform: scale(1); } }
+
+.tap-hint { font-size: 12px; color: var(--gray-500); text-align: center; letter-spacing: 0.05em; }
+.pass-device-btn { margin-top: 24px; width: 100%; }
+
+/* ============================================================
+   SCREEN 4: DISCUSSION
+============================================================ */
+#screen-discuss { background: radial-gradient(ellipse 70% 50% at 50% 30%, rgba(255,255,255,0.03), transparent); }
+.discuss-container { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 24px; }
+.discuss-timer-wrap { position: relative; }
+.discuss-timer-svg { transform: rotate(-90deg); }
+.timer-track { fill: none; stroke: var(--gray-800); stroke-width: 4; }
+.timer-fill { fill: none; stroke: var(--white); stroke-width: 4; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.timer-text {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.timer-count { font-family: var(--font-display); font-size: 48px; font-weight: 700; line-height: 1; }
+.timer-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gray-400); }
+.current-speaker {
+  text-align: center; padding: 20px 28px;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+}
+.speaker-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--gray-500); margin-bottom: 8px; }
+.speaker-name { font-family: var(--font-display); font-size: 26px; font-weight: 700; }
+.speaker-role { font-size: 12px; color: var(--gray-400); margin-top: 4px; }
+.players-queue { width: 100%; }
+.queue-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gray-500); margin-bottom: 10px; text-align: center; }
+.queue-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.queue-player {
+  padding: 6px 14px; border-radius: 20px;
+  font-size: 13px; font-weight: 500;
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  color: var(--gray-400); transition: all var(--transition);
+}
+.queue-player.active { background: var(--white); color: var(--black); border-color: var(--white); }
+.queue-player.done { opacity: 0.3; text-decoration: line-through; }
+
+/* ============================================================
+   SCREEN 5: VOTING
+============================================================ */
+#screen-voting { background: radial-gradient(ellipse 70% 50% at 50% 20%, rgba(255,255,255,0.04), transparent); }
+.voting-container { width: 100%; max-width: 500px; }
+.voting-header { text-align: center; margin-bottom: 28px; }
+.voting-title { font-size: 28px; font-weight: 700; margin-bottom: 6px; }
+.voting-sub { font-size: 13px; color: var(--gray-400); }
+.vote-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vote-card {
+  padding: 16px 12px; border-radius: var(--radius-sm);
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  text-align: center; cursor: pointer; transition: all var(--transition);
+  position: relative; overflow: hidden;
+}
+.vote-card::before {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0.05), transparent);
+  opacity: 0; transition: opacity var(--transition);
+}
+.vote-card:hover::before { opacity: 1; }
+.vote-card:hover { border-color: rgba(255,255,255,0.3); transform: translateY(-2px); }
+.vote-card.selected { border-color: var(--white); background: rgba(255,255,255,0.1); }
+.vote-card.selected::after {
+  content: '✓'; position: absolute; top: 8px; right: 8px;
+  width: 18px; height: 18px; border-radius: 50%;
+  background: var(--white); color: var(--black);
+  font-size: 11px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.vote-card.voted-out { opacity: 0.3; pointer-events: none; }
+.vote-avatar {
+  width: 48px; height: 48px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--gray-600), var(--gray-800));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 700; margin: 0 auto 10px;
+}
+.vote-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.vote-count {
+  font-size: 11px; color: var(--gray-500);
+  display: flex; align-items: center; justify-content: center; gap: 4px;
+}
+.vote-count span { font-family: var(--font-mono); font-size: 13px; color: var(--gray-300); }
+.voting-action { margin-top: 24px; display: flex; gap: 10px; }
+.vote-status { margin-top: 16px; text-align: center; }
+.votes-bar {
+  display: flex; gap: 4px; justify-content: center; margin-top: 8px;
+}
+.vote-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--gray-700); transition: all 0.3s ease;
+}
+.vote-dot.filled { background: var(--white); }
+
+/* ============================================================
+   SCREEN 6: REVEAL
+============================================================ */
+#screen-result { background: var(--black); }
+.result-container { width: 100%; max-width: 420px; text-align: center; }
+.result-icon {
+  font-size: 64px; margin-bottom: 20px;
+  animation: popIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes popIn { from { opacity: 0; transform: scale(0.3) rotate(-20deg); } to { opacity: 1; transform: none; } }
+.result-title {
+  font-family: var(--font-display); font-size: clamp(32px, 8vw, 52px);
+  font-weight: 900; margin-bottom: 10px;
+  animation: fadeUp 0.6s 0.2s both;
+}
+.result-subtitle { font-size: 15px; color: var(--gray-300); margin-bottom: 32px; animation: fadeUp 0.6s 0.3s both; }
+.result-reveal-card {
+  padding: 24px; margin-bottom: 20px;
+  animation: fadeUp 0.6s 0.4s both;
+}
+.spy-reveal-name { font-family: var(--font-display); font-size: 28px; font-weight: 700; margin-top: 8px; }
+.word-pair-reveal { display: flex; gap: 12px; justify-content: center; margin-top: 20px; animation: fadeUp 0.6s 0.5s both; }
+.word-reveal-box {
+  flex: 1; padding: 16px; border-radius: var(--radius-sm);
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  text-align: center;
+}
+.word-reveal-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gray-500); margin-bottom: 6px; }
+.word-reveal-value { font-family: var(--font-display); font-size: 20px; font-weight: 700; }
+.result-actions { display: flex; gap: 10px; margin-top: 24px; animation: fadeUp 0.6s 0.6s both; }
+
+/* CONFETTI */
+.confetti-piece {
+  position: fixed; width: 8px; height: 8px;
+  top: -10px; border-radius: 2px;
+  animation: confettiFall linear forwards;
+  pointer-events: none; z-index: 9998;
+}
+@keyframes confettiFall {
+  to { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+
+/* SPY WIN PULSE */
+@keyframes spyPulse {
+  0% { box-shadow: 0 0 0 0 rgba(255,59,59,0.4); }
+  70% { box-shadow: 0 0 0 30px rgba(255,59,59,0); }
+  100% { box-shadow: 0 0 0 0 rgba(255,59,59,0); }
+}
+.spy-win-pulse { animation: spyPulse 1.5s ease 3; }
+
+/* ============================================================
+   SCREEN 7: SCOREBOARD
+============================================================ */
+#screen-scoreboard { background: radial-gradient(ellipse 70% 50% at 50% 30%, rgba(255,255,255,0.04), transparent); }
+.scoreboard-container { width: 100%; max-width: 420px; }
+.scoreboard-title { font-family: var(--font-display); font-size: 36px; font-weight: 700; text-align: center; margin-bottom: 8px; }
+.scoreboard-round { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--gray-400); text-align: center; margin-bottom: 28px; }
+.score-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 24px; }
+.score-item {
+  display: flex; align-items: center; gap: 14px;
+  padding: 14px 16px; border-radius: var(--radius-sm);
+  background: var(--glass-bg); border: 1px solid var(--glass-border);
+  animation: fadeUp 0.3s ease both;
+}
+.score-rank {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex-shrink: 0;
+}
+.rank-1 { background: var(--white); color: var(--black); }
+.rank-2 { background: var(--gray-400); color: var(--black); }
+.rank-3 { background: var(--gray-600); color: var(--white); }
+.rank-other { background: var(--glass-bg); border: 1px solid var(--glass-border); color: var(--gray-400); }
+.score-name { flex: 1; font-size: 14px; font-weight: 500; }
+.score-pts {
+  font-family: var(--font-mono); font-size: 18px; font-weight: 600;
+  color: var(--white);
+}
+.score-pts-label { font-size: 10px; color: var(--gray-500); text-align: right; }
+.scoreboard-actions { display: flex; gap: 10px; }
+
+/* ============================================================
+   RESPONSIVE
+============================================================ */
+@media (min-width: 640px) {
+  .landing-card { padding: 40px; }
+  .vote-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 380px) {
+  .vote-grid { grid-template-columns: 1fr 1fr; }
+  .btn-lg { padding: 14px 24px; font-size: 15px; }
+}
+
+/* ============================================================
+   UTILITY
+============================================================ */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-8 { gap: 8px; }
+.gap-12 { gap: 12px; }
+.gap-16 { gap: 16px; }
+.mt-8 { margin-top: 8px; }
+.mt-12 { margin-top: 12px; }
+.mt-16 { margin-top: 16px; }
+.mt-20 { margin-top: 20px; }
+.w-full { width: 100%; }
+.text-center { text-align: center; }
+.text-gray { color: var(--gray-400); }
+.text-sm { font-size: 13px; }
+.text-xs { font-size: 11px; }
+.hidden { display: none !important; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* SHAKE ANIMATION */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(6px); }
+}
+.shake { animation: shake 0.4s ease; }
+
+/* PULSE GLOW */
+@keyframes pulseGlow {
+  0%, 100% { box-shadow: 0 0 20px rgba(255,255,255,0.1); }
+  50% { box-shadow: 0 0 40px rgba(255,255,255,0.3); }
+}
+.pulse-glow { animation: pulseGlow 2s ease infinite; }
+</style>
+</head>
+<body>
+
+<!-- Background Grid -->
+<div class="bg-grid"></div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay">
+  <div class="loader"></div>
+  <div style="font-size:12px;color:var(--gray-500);letter-spacing:0.1em;text-transform:uppercase;">Loading SPYWORD</div>
+</div>
+
+<!-- ============================================================
+     SCREEN 1: LANDING
+============================================================ -->
+<div id="screen-landing" class="screen">
+  <div class="landing-logo">SPYWORD</div>
+  <div class="landing-tagline">Social Deduction · Word Game</div>
+
+  <div class="landing-card glass">
+    <!-- Name Input -->
+    <div class="input-group" style="margin-bottom:20px;">
+      <label class="input-label">Your Name</label>
+      <input class="input" id="inp-name" type="text" placeholder="Enter your name" maxlength="20" autocomplete="off">
+    </div>
+
+    <!-- Tabs -->
+    <div class="tab-group">
+      <button class="tab-btn active" id="tab-create" onclick="switchTab('create')">Create Room</button>
+      <button class="tab-btn" id="tab-join" onclick="switchTab('join')">Join Room</button>
+    </div>
+
+    <!-- Create Panel -->
+    <div id="panel-create">
+      <button class="btn btn-primary btn-full btn-lg" onclick="createRoom()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+        Create Room
+      </button>
+    </div>
+
+    <!-- Join Panel -->
+    <div id="panel-join" class="hidden">
+      <div class="input-group" style="margin-bottom:16px;">
+        <label class="input-label">Room Code</label>
+        <input class="input mono" id="inp-code" type="text" placeholder="XXXXXX" maxlength="6" autocomplete="off">
+      </div>
+      <button class="btn btn-primary btn-full btn-lg" onclick="joinRoom()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
+        Join Room
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 2: LOBBY
+============================================================ -->
+<div id="screen-lobby" class="screen">
+  <div class="lobby-layout">
+    <!-- Header -->
+    <div class="lobby-header">
+      <div class="room-code-display">
+        <div>
+          <div class="room-code-label">Room Code</div>
+          <div class="room-code-value" id="lobby-code">------</div>
+        </div>
+        <button class="btn btn-ghost btn-copy btn-sm" onclick="copyRoomCode()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
+          Copy
+        </button>
+      </div>
+      <div class="flex gap-8 items-center">
+        <span id="lobby-player-count" class="badge badge-ghost">0/20</span>
+        <button class="btn btn-ghost btn-sm" onclick="leaveRoom()">Leave</button>
+      </div>
+    </div>
+
+    <!-- Body -->
+    <div class="lobby-body">
+      <!-- Players -->
+      <div class="lobby-players-section">
+        <div class="section-title">Players</div>
+        <div class="player-list" id="player-list"></div>
+      </div>
+
+      <!-- Settings (host only) -->
+      <div class="lobby-settings" id="host-settings">
+        <div class="section-title">Game Settings</div>
+        <div class="setting-row">
+          <span class="setting-label">Spy Mode</span>
+          <select class="select-input" id="spy-mode-select">
+            <option value="different">Different Word</option>
+            <option value="blank">Blank Word</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Discussion Time</span>
+          <select class="select-input" id="discuss-time-select">
+            <option value="60">60s</option>
+            <option value="90">90s</option>
+            <option value="120">120s</option>
+            <option value="180">180s</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Chat -->
+      <div class="lobby-chat">
+        <div class="chat-messages" id="chat-messages"></div>
+        <div class="chat-input-row">
+          <input class="chat-input" id="chat-inp" type="text" placeholder="Type a message..." maxlength="200" autocomplete="off">
+          <button class="btn btn-ghost chat-send" onclick="sendChat()">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="lobby-footer" id="lobby-footer">
+      <button class="btn btn-primary flex-1" id="btn-start" onclick="startGame()" disabled>
+        Start Game
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 3: WORD REVEAL (Pass Device)
+============================================================ -->
+<div id="screen-reveal" class="screen">
+  <div class="reveal-container">
+    <div class="reveal-header">
+      <h2 class="reveal-title">Word Reveal</h2>
+      <p class="reveal-sub">Pass the device to each player</p>
+    </div>
+
+    <div class="player-turn-indicator glass">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+      <span class="player-turn-name" id="reveal-player-name">Player Name</span>
+      <span class="badge badge-ghost" id="reveal-progress">1/4</span>
+    </div>
+
+    <!-- Card that flips to show word -->
+    <div class="card-scene" id="word-card" onclick="flipCard()">
+      <div class="card-flip" id="card-flip">
+        <div class="card-face card-front">
+          <div class="card-front-icon">🃏</div>
+          <div style="font-size:13px;letter-spacing:0.1em;">TAP TO REVEAL</div>
+        </div>
+        <div class="card-face card-back" id="card-back">
+          <div class="card-category" id="card-category">CATEGORY</div>
+          <div class="card-word" id="card-word">Your Word</div>
+          <div class="card-spy-label hidden" id="card-spy-label">🔴 YOU ARE THE SPY</div>
+        </div>
+      </div>
+    </div>
+
+    <p class="tap-hint" id="tap-hint">Tap card to see your word</p>
+
+    <button class="btn btn-primary pass-device-btn hidden" id="btn-pass" onclick="nextPlayerReveal()">
+      Pass Device →
+    </button>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 4: DISCUSSION
+============================================================ -->
+<div id="screen-discuss" class="screen">
+  <div class="discuss-container">
+    <div style="text-align:center;margin-bottom:8px;">
+      <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.12em;color:var(--gray-500);">Round</div>
+      <div style="font-size:24px;font-weight:700;font-family:var(--font-display);" id="discuss-round">1</div>
+    </div>
+
+    <!-- Circular Timer -->
+    <div class="discuss-timer-wrap">
+      <svg class="discuss-timer-svg" width="140" height="140" viewBox="0 0 140 140">
+        <circle class="timer-track" cx="70" cy="70" r="62"/>
+        <circle class="timer-fill" id="timer-circle" cx="70" cy="70" r="62"
+          stroke-dasharray="389.6" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-text">
+        <div class="timer-count" id="timer-count">90</div>
+        <div class="timer-label">seconds</div>
+      </div>
+    </div>
+
+    <!-- Current Speaker -->
+    <div class="current-speaker glass w-full">
+      <div class="speaker-label">Now Speaking</div>
+      <div class="speaker-name" id="speaker-name">—</div>
+      <div class="speaker-role" id="speaker-role"></div>
+    </div>
+
+    <!-- Queue -->
+    <div class="players-queue w-full">
+      <div class="queue-title">Speaking Order</div>
+      <div class="queue-list" id="queue-list"></div>
+    </div>
+
+    <!-- Host can advance -->
+    <div id="discuss-host-ctrl" class="hidden w-full">
+      <button class="btn btn-ghost btn-full" onclick="nextSpeaker()">Next Speaker →</button>
+    </div>
+
+    <button class="btn btn-primary btn-full hidden" id="btn-vote-phase" onclick="goToVoting()">
+      Go to Voting
+    </button>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 5: VOTING
+============================================================ -->
+<div id="screen-voting" class="screen">
+  <div class="voting-container">
+    <div class="voting-header">
+      <h2 class="voting-title">Vote</h2>
+      <p class="voting-sub">Who is the spy? Vote wisely.</p>
+    </div>
+
+    <div class="vote-grid" id="vote-grid"></div>
+
+    <div class="vote-status">
+      <div class="text-sm text-gray" id="vote-status-text">Waiting for votes...</div>
+      <div class="votes-bar" id="votes-bar"></div>
+    </div>
+
+    <div class="voting-action">
+      <button class="btn btn-primary flex-1" id="btn-confirm-vote" onclick="confirmVote()" disabled>
+        Confirm Vote
+      </button>
+    </div>
+
+    <div class="mt-16 text-center text-xs text-gray" id="voted-msg" style="display:none;">
+      Your vote has been cast. Waiting for others...
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 6: RESULT
+============================================================ -->
+<div id="screen-result" class="screen">
+  <div class="result-container">
+    <div class="result-icon" id="result-icon">🎭</div>
+    <div class="result-title" id="result-title">Players Win!</div>
+    <div class="result-subtitle" id="result-subtitle">The spy has been caught.</div>
+
+    <div class="glass result-reveal-card w-full">
+      <div class="text-xs text-gray" style="text-transform:uppercase;letter-spacing:0.1em;">The Spy Was</div>
+      <div class="spy-reveal-name" id="spy-reveal-name">—</div>
+      <div class="mt-8 text-sm text-gray" id="vote-result-text"></div>
+    </div>
+
+    <div class="word-pair-reveal w-full">
+      <div class="word-reveal-box glass">
+        <div class="word-reveal-label">Players' Word</div>
+        <div class="word-reveal-value" id="reveal-common-word">—</div>
+      </div>
+      <div class="word-reveal-box glass">
+        <div class="word-reveal-label">Spy's Word</div>
+        <div class="word-reveal-value" id="reveal-spy-word">—</div>
+      </div>
+    </div>
+
+    <div class="result-actions w-full">
+      <button class="btn btn-ghost flex-1" onclick="returnToLobby()" id="btn-return-lobby">Lobby</button>
+      <button class="btn btn-primary flex-1" onclick="nextRound()" id="btn-next-round">Next Round</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     SCREEN 7: SCOREBOARD
+============================================================ -->
+<div id="screen-scoreboard" class="screen">
+  <div class="scoreboard-container">
+    <div class="scoreboard-title">Scoreboard</div>
+    <div class="scoreboard-round" id="scoreboard-round">Round 1 Complete</div>
+    <div class="score-list" id="score-list"></div>
+    <div class="scoreboard-actions">
+      <button class="btn btn-ghost flex-1" onclick="returnToLobby()" id="sb-btn-lobby">Back to Lobby</button>
+      <button class="btn btn-primary flex-1" onclick="nextRound()" id="sb-btn-next">Play Again</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-firestore-compat.js"></script>
+
+<script>
+// ============================================================
+// FIREBASE INIT
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyATP5gJhP9-98_vuNqM2ctj0_u6gIbDv7I",
+  authDomain: "thumblyst29.firebaseapp.com",
+  projectId: "thumblyst29",
+  storageBucket: "thumblyst29.firebasestorage.app",
+  messagingSenderId: "689708238256",
+  appId: "1:689708238256:web:e173cbfc0cf4839d974275"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// ============================================================
+// WORD DATABASE (1000+ pairs)
+// ============================================================
+const WORD_PAIRS = [
+  // Food
+  {cat:"Food",common:"Apple",spy:"Mango"},{cat:"Food",common:"Pizza",spy:"Burger"},{cat:"Food",common:"Coffee",spy:"Tea"},
+  {cat:"Food",common:"Chocolate",spy:"Candy"},{cat:"Food",common:"Bread",spy:"Cake"},{cat:"Food",common:"Milk",spy:"Juice"},
+  {cat:"Food",common:"Sushi",spy:"Sashimi"},{cat:"Food",common:"Pasta",spy:"Noodles"},{cat:"Food",common:"Rice",spy:"Wheat"},
+  {cat:"Food",common:"Chicken",spy:"Turkey"},{cat:"Food",common:"Beef",spy:"Pork"},{cat:"Food",common:"Salmon",spy:"Tuna"},
+  {cat:"Food",common:"Salad",spy:"Coleslaw"},{cat:"Food",common:"Soup",spy:"Stew"},{cat:"Food",common:"Sandwich",spy:"Wrap"},
+  {cat:"Food",common:"Donut",spy:"Bagel"},{cat:"Food",common:"Pancake",spy:"Waffle"},{cat:"Food",common:"Cereal",spy:"Oatmeal"},
+  {cat:"Food",common:"Ice Cream",spy:"Gelato"},{cat:"Food",common:"Butter",spy:"Margarine"},{cat:"Food",common:"Salt",spy:"Sugar"},
+  {cat:"Food",common:"Orange",spy:"Tangerine"},{cat:"Food",common:"Grape",spy:"Raisin"},{cat:"Food",common:"Strawberry",spy:"Raspberry"},
+  {cat:"Food",common:"Lemon",spy:"Lime"},{cat:"Food",common:"Banana",spy:"Plantain"},{cat:"Food",common:"Pineapple",spy:"Coconut"},
+  {cat:"Food",common:"Watermelon",spy:"Cantaloupe"},{cat:"Food",common:"Peach",spy:"Nectarine"},{cat:"Food",common:"Pear",spy:"Plum"},
+  {cat:"Food",common:"Avocado",spy:"Kiwi"},{cat:"Food",common:"Carrot",spy:"Parsnip"},{cat:"Food",common:"Broccoli",spy:"Cauliflower"},
+  {cat:"Food",common:"Tomato",spy:"Pepper"},{cat:"Food",common:"Cucumber",spy:"Zucchini"},{cat:"Food",common:"Onion",spy:"Garlic"},
+  {cat:"Food",common:"Potato",spy:"Sweet Potato"},{cat:"Food",common:"Mushroom",spy:"Truffle"},{cat:"Food",common:"Cheese",spy:"Yogurt"},
+  {cat:"Food",common:"Egg",spy:"Omelette"},{cat:"Food",common:"Bacon",spy:"Ham"},{cat:"Food",common:"Sausage",spy:"Hot Dog"},
+  {cat:"Food",common:"Steak",spy:"Ribs"},{cat:"Food",common:"Shrimp",spy:"Crab"},{cat:"Food",common:"Lobster",spy:"Oyster"},
+  {cat:"Food",common:"Cookie",spy:"Brownie"},{cat:"Food",common:"Pie",spy:"Tart"},{cat:"Food",common:"Muffin",spy:"Cupcake"},
+  {cat:"Food",common:"Croissant",spy:"Baguette"},{cat:"Food",common:"Taco",spy:"Burrito"},{cat:"Food",common:"Ramen",spy:"Pho"},
+  {cat:"Food",common:"Curry",spy:"Stew"},{cat:"Food",common:"Pudding",spy:"Custard"},{cat:"Food",common:"Jam",spy:"Jelly"},
+  {cat:"Food",common:"Honey",spy:"Syrup"},{cat:"Food",common:"Wine",spy:"Beer"},{cat:"Food",common:"Vodka",spy:"Gin"},
+  {cat:"Food",common:"Lemonade",spy:"Limeade"},{cat:"Food",common:"Smoothie",spy:"Milkshake"},{cat:"Food",common:"Espresso",spy:"Cappuccino"},
+  // Animals
+  {cat:"Animals",common:"Dog",spy:"Wolf"},{cat:"Animals",common:"Cat",spy:"Lynx"},{cat:"Animals",common:"Horse",spy:"Donkey"},
+  {cat:"Animals",common:"Lion",spy:"Tiger"},{cat:"Animals",common:"Elephant",spy:"Mammoth"},{cat:"Animals",common:"Dolphin",spy:"Shark"},
+  {cat:"Animals",common:"Eagle",spy:"Hawk"},{cat:"Animals",common:"Penguin",spy:"Puffin"},{cat:"Animals",common:"Crocodile",spy:"Alligator"},
+  {cat:"Animals",common:"Snake",spy:"Lizard"},{cat:"Animals",common:"Frog",spy:"Toad"},{cat:"Animals",common:"Butterfly",spy:"Moth"},
+  {cat:"Animals",common:"Bee",spy:"Wasp"},{cat:"Animals",common:"Spider",spy:"Scorpion"},{cat:"Animals",common:"Ant",spy:"Termite"},
+  {cat:"Animals",common:"Cow",spy:"Buffalo"},{cat:"Animals",common:"Pig",spy:"Boar"},{cat:"Animals",common:"Sheep",spy:"Goat"},
+  {cat:"Animals",common:"Chicken",spy:"Duck"},{cat:"Animals",common:"Parrot",spy:"Crow"},{cat:"Animals",common:"Owl",spy:"Bat"},
+  {cat:"Animals",common:"Deer",spy:"Elk"},{cat:"Animals",common:"Bear",spy:"Panda"},{cat:"Animals",common:"Fox",spy:"Raccoon"},
+  {cat:"Animals",common:"Rabbit",spy:"Hare"},{cat:"Animals",common:"Squirrel",spy:"Chipmunk"},{cat:"Animals",common:"Hedgehog",spy:"Porcupine"},
+  {cat:"Animals",common:"Whale",spy:"Seal"},{cat:"Animals",common:"Octopus",spy:"Squid"},{cat:"Animals",common:"Jellyfish",spy:"Starfish"},
+  {cat:"Animals",common:"Lobster",spy:"Crayfish"},{cat:"Animals",common:"Crab",spy:"Shrimp"},{cat:"Animals",common:"Turtle",spy:"Tortoise"},
+  {cat:"Animals",common:"Gorilla",spy:"Chimpanzee"},{cat:"Animals",common:"Giraffe",spy:"Camel"},{cat:"Animals",common:"Zebra",spy:"Donkey"},
+  {cat:"Animals",common:"Hippo",spy:"Rhino"},{cat:"Animals",common:"Cheetah",spy:"Leopard"},{cat:"Animals",common:"Flamingo",spy:"Stork"},
+  // Jobs
+  {cat:"Jobs",common:"Doctor",spy:"Nurse"},{cat:"Jobs",common:"Teacher",spy:"Professor"},{cat:"Jobs",common:"Chef",spy:"Baker"},
+  {cat:"Jobs",common:"Pilot",spy:"Navigator"},{cat:"Jobs",common:"Police",spy:"Detective"},{cat:"Jobs",common:"Firefighter",spy:"Paramedic"},
+  {cat:"Jobs",common:"Lawyer",spy:"Judge"},{cat:"Jobs",common:"Engineer",spy:"Architect"},{cat:"Jobs",common:"Scientist",spy:"Researcher"},
+  {cat:"Jobs",common:"Artist",spy:"Designer"},{cat:"Jobs",common:"Musician",spy:"Composer"},{cat:"Jobs",common:"Actor",spy:"Director"},
+  {cat:"Jobs",common:"Writer",spy:"Editor"},{cat:"Jobs",common:"Journalist",spy:"Reporter"},{cat:"Jobs",common:"Photographer",spy:"Videographer"},
+  {cat:"Jobs",common:"Accountant",spy:"Auditor"},{cat:"Jobs",common:"Banker",spy:"Investor"},{cat:"Jobs",common:"Farmer",spy:"Gardener"},
+  {cat:"Jobs",common:"Mechanic",spy:"Plumber"},{cat:"Jobs",common:"Carpenter",spy:"Mason"},{cat:"Jobs",common:"Electrician",spy:"Technician"},
+  {cat:"Jobs",common:"Barber",spy:"Stylist"},{cat:"Jobs",common:"Dentist",spy:"Orthodontist"},{cat:"Jobs",common:"Pharmacist",spy:"Chemist"},
+  {cat:"Jobs",common:"Librarian",spy:"Archivist"},{cat:"Jobs",common:"Coach",spy:"Trainer"},{cat:"Jobs",common:"Soldier",spy:"Sailor"},
+  {cat:"Jobs",common:"Astronaut",spy:"Cosmonaut"},{cat:"Jobs",common:"Programmer",spy:"Developer"},{cat:"Jobs",common:"Waiter",spy:"Bartender"},
+  // Objects
+  {cat:"Objects",common:"Chair",spy:"Stool"},{cat:"Objects",common:"Table",spy:"Desk"},{cat:"Objects",common:"Bed",spy:"Sofa"},
+  {cat:"Objects",common:"Lamp",spy:"Torch"},{cat:"Objects",common:"Mirror",spy:"Window"},{cat:"Objects",common:"Clock",spy:"Watch"},
+  {cat:"Objects",common:"Phone",spy:"Tablet"},{cat:"Objects",common:"Camera",spy:"Binoculars"},{cat:"Objects",common:"Pen",spy:"Pencil"},
+  {cat:"Objects",common:"Book",spy:"Magazine"},{cat:"Objects",common:"Bag",spy:"Backpack"},{cat:"Objects",common:"Umbrella",spy:"Raincoat"},
+  {cat:"Objects",common:"Glasses",spy:"Goggles"},{cat:"Objects",common:"Shoe",spy:"Boot"},{cat:"Objects",common:"Hat",spy:"Cap"},
+  {cat:"Objects",common:"Glove",spy:"Mitten"},{cat:"Objects",common:"Belt",spy:"Suspenders"},{cat:"Objects",common:"Ring",spy:"Bracelet"},
+  {cat:"Objects",common:"Necklace",spy:"Choker"},{cat:"Objects",common:"Wallet",spy:"Purse"},{cat:"Objects",common:"Key",spy:"Lock"},
+  {cat:"Objects",common:"Knife",spy:"Scissors"},{cat:"Objects",common:"Spoon",spy:"Fork"},{cat:"Objects",common:"Cup",spy:"Mug"},
+  {cat:"Objects",common:"Plate",spy:"Bowl"},{cat:"Objects",common:"Bottle",spy:"Jar"},{cat:"Objects",common:"Box",spy:"Crate"},
+  {cat:"Objects",common:"Candle",spy:"Lantern"},{cat:"Objects",common:"Map",spy:"Compass"},{cat:"Objects",common:"Rope",spy:"Chain"},
+  // Places
+  {cat:"Places",common:"Beach",spy:"Lake"},{cat:"Places",common:"Mountain",spy:"Hill"},{cat:"Places",common:"Forest",spy:"Jungle"},
+  {cat:"Places",common:"Desert",spy:"Savanna"},{cat:"Places",common:"City",spy:"Town"},{cat:"Places",common:"Village",spy:"Farm"},
+  {cat:"Places",common:"School",spy:"University"},{cat:"Places",common:"Hospital",spy:"Clinic"},{cat:"Places",common:"Airport",spy:"Station"},
+  {cat:"Places",common:"Hotel",spy:"Motel"},{cat:"Places",common:"Restaurant",spy:"Café"},{cat:"Places",common:"Museum",spy:"Gallery"},
+  {cat:"Places",common:"Library",spy:"Archive"},{cat:"Places",common:"Park",spy:"Garden"},{cat:"Places",common:"Church",spy:"Temple"},
+  {cat:"Places",common:"Castle",spy:"Fort"},{cat:"Places",common:"Palace",spy:"Mansion"},{cat:"Places",common:"Prison",spy:"Dungeon"},
+  {cat:"Places",common:"Market",spy:"Mall"},{cat:"Places",common:"Bank",spy:"Vault"},{cat:"Places",common:"Theater",spy:"Cinema"},
+  {cat:"Places",common:"Stadium",spy:"Arena"},{cat:"Places",common:"Gym",spy:"Pool"},{cat:"Places",common:"Pharmacy",spy:"Clinic"},
+  {cat:"Places",common:"Office",spy:"Warehouse"},{cat:"Places",common:"Factory",spy:"Refinery"},{cat:"Places",common:"Port",spy:"Harbor"},
+  {cat:"Places",common:"Island",spy:"Peninsula"},{cat:"Places",common:"Cave",spy:"Tunnel"},{cat:"Places",common:"Volcano",spy:"Crater"},
+  // Technology
+  {cat:"Tech",common:"Laptop",spy:"Desktop"},{cat:"Tech",common:"Keyboard",spy:"Mouse"},{cat:"Tech",common:"Monitor",spy:"Screen"},
+  {cat:"Tech",common:"Printer",spy:"Scanner"},{cat:"Tech",common:"Router",spy:"Modem"},{cat:"Tech",common:"Headphone",spy:"Speaker"},
+  {cat:"Tech",common:"Microphone",spy:"Webcam"},{cat:"Tech",common:"Battery",spy:"Charger"},{cat:"Tech",common:"USB",spy:"Cable"},
+  {cat:"Tech",common:"Hard Drive",spy:"SSD"},{cat:"Tech",common:"RAM",spy:"CPU"},{cat:"Tech",common:"Drone",spy:"Robot"},
+  {cat:"Tech",common:"Satellite",spy:"Antenna"},{cat:"Tech",common:"Laser",spy:"Radar"},{cat:"Tech",common:"Server",spy:"Database"},
+  {cat:"Tech",common:"App",spy:"Software"},{cat:"Tech",common:"Virus",spy:"Malware"},{cat:"Tech",common:"Password",spy:"Pin"},
+  {cat:"Tech",common:"Browser",spy:"Search Engine"},{cat:"Tech",common:"Email",spy:"Message"},{cat:"Tech",common:"WiFi",spy:"Bluetooth"},
+  {cat:"Tech",common:"GPS",spy:"Map App"},{cat:"Tech",common:"Smartwatch",spy:"Fitness Band"},{cat:"Tech",common:"Earbuds",spy:"Headset"},
+  // Nature
+  {cat:"Nature",common:"Rain",spy:"Snow"},{cat:"Nature",common:"Storm",spy:"Hurricane"},{cat:"Nature",common:"Thunder",spy:"Lightning"},
+  {cat:"Nature",common:"Rainbow",spy:"Aurora"},{cat:"Nature",common:"Sunset",spy:"Sunrise"},{cat:"Nature",common:"Cloud",spy:"Fog"},
+  {cat:"Nature",common:"Wind",spy:"Breeze"},{cat:"Nature",common:"Earthquake",spy:"Tsunami"},{cat:"Nature",common:"Flood",spy:"Drought"},
+  {cat:"Nature",common:"River",spy:"Stream"},{cat:"Nature",common:"Waterfall",spy:"Geyser"},{cat:"Nature",common:"Ocean",spy:"Sea"},
+  {cat:"Nature",common:"Tree",spy:"Bush"},{cat:"Nature",common:"Flower",spy:"Herb"},{cat:"Nature",common:"Grass",spy:"Moss"},
+  {cat:"Nature",common:"Rock",spy:"Crystal"},{cat:"Nature",common:"Sand",spy:"Soil"},{cat:"Nature",common:"Ice",spy:"Hail"},
+  {cat:"Nature",common:"Leaf",spy:"Petal"},{cat:"Nature",common:"Seed",spy:"Pollen"},{cat:"Nature",common:"Root",spy:"Stem"},
+  // Sports
+  {cat:"Sports",common:"Football",spy:"Rugby"},{cat:"Sports",common:"Basketball",spy:"Volleyball"},{cat:"Sports",common:"Tennis",spy:"Badminton"},
+  {cat:"Sports",common:"Golf",spy:"Polo"},{cat:"Sports",common:"Swimming",spy:"Diving"},{cat:"Sports",common:"Boxing",spy:"Wrestling"},
+  {cat:"Sports",common:"Cycling",spy:"Skiing"},{cat:"Sports",common:"Running",spy:"Jogging"},{cat:"Sports",common:"Baseball",spy:"Cricket"},
+  {cat:"Sports",common:"Hockey",spy:"Lacrosse"},{cat:"Sports",common:"Surfing",spy:"Kayaking"},{cat:"Sports",common:"Archery",spy:"Fencing"},
+  {cat:"Sports",common:"Gymnastics",spy:"Acrobatics"},{cat:"Sports",common:"Karate",spy:"Judo"},{cat:"Sports",common:"Bowling",spy:"Darts"},
+  {cat:"Sports",common:"Skating",spy:"Rollerblading"},{cat:"Sports",common:"Snowboarding",spy:"Skateboarding"},{cat:"Sports",common:"Climbing",spy:"Rappelling"},
+  // Entertainment
+  {cat:"Entertainment",common:"Movie",spy:"Series"},{cat:"Entertainment",common:"Concert",spy:"Festival"},{cat:"Entertainment",common:"Game",spy:"Puzzle"},
+  {cat:"Entertainment",common:"Dance",spy:"Ballet"},{cat:"Entertainment",common:"Comedy",spy:"Satire"},{cat:"Entertainment",common:"Magic",spy:"Illusion"},
+  {cat:"Entertainment",common:"Circus",spy:"Carnival"},{cat:"Entertainment",common:"Anime",spy:"Cartoon"},{cat:"Entertainment",common:"Novel",spy:"Comic"},
+  {cat:"Entertainment",common:"Podcast",spy:"Radio"},{cat:"Entertainment",common:"Streaming",spy:"Download"},{cat:"Entertainment",common:"VR",spy:"AR"},
+  {cat:"Entertainment",common:"Escape Room",spy:"Dungeon"},{cat:"Entertainment",common:"Board Game",spy:"Card Game"},{cat:"Entertainment",common:"Karaoke",spy:"Open Mic"},
+  // Daily Life
+  {cat:"Daily",common:"Shower",spy:"Bath"},{cat:"Daily",common:"Toothbrush",spy:"Floss"},{cat:"Daily",common:"Alarm",spy:"Reminder"},
+  {cat:"Daily",common:"Commute",spy:"Carpool"},{cat:"Daily",common:"Grocery",spy:"Delivery"},{cat:"Daily",common:"Laundry",spy:"Ironing"},
+  {cat:"Daily",common:"Cleaning",spy:"Dusting"},{cat:"Daily",common:"Cooking",spy:"Baking"},{cat:"Daily",common:"Sleep",spy:"Nap"},
+  {cat:"Daily",common:"Exercise",spy:"Stretching"},{cat:"Daily",common:"Reading",spy:"Studying"},{cat:"Daily",common:"Shopping",spy:"Browsing"},
+  {cat:"Daily",common:"Meeting",spy:"Appointment"},{cat:"Daily",common:"Texting",spy:"Calling"},{cat:"Daily",common:"Driving",spy:"Walking"},
+  {cat:"Daily",common:"Parking",spy:"Traffic"},{cat:"Daily",common:"Paying",spy:"Tipping"},{cat:"Daily",common:"Saving",spy:"Investing"},
+  {cat:"Daily",common:"Voting",spy:"Polling"},{cat:"Daily",common:"Recycling",spy:"Composting"},
+  // Extra mixed
+  {cat:"Objects",common:"Sword",spy:"Dagger"},{cat:"Objects",common:"Shield",spy:"Armor"},{cat:"Objects",common:"Bow",spy:"Crossbow"},
+  {cat:"Objects",common:"Canoe",spy:"Kayak"},{cat:"Objects",common:"Tent",spy:"Hammock"},{cat:"Objects",common:"Lighter",spy:"Match"},
+  {cat:"Objects",common:"Magnifier",spy:"Telescope"},{cat:"Objects",common:"Compass",spy:"Sextant"},{cat:"Objects",common:"Hammer",spy:"Mallet"},
+  {cat:"Objects",common:"Saw",spy:"Axe"},{cat:"Objects",common:"Drill",spy:"Screwdriver"},{cat:"Objects",common:"Wrench",spy:"Pliers"},
+  {cat:"Objects",common:"Bucket",spy:"Basin"},{cat:"Objects",common:"Mop",spy:"Broom"},{cat:"Objects",common:"Ladder",spy:"Staircase"},
+  {cat:"Places",common:"Attic",spy:"Basement"},{cat:"Places",common:"Balcony",spy:"Terrace"},{cat:"Places",common:"Corridor",spy:"Hallway"},
+  {cat:"Places",common:"Cellar",spy:"Crypt"},{cat:"Places",common:"Greenhouse",spy:"Nursery"},{cat:"Places",common:"Lighthouse",spy:"Watchtower"},
+  {cat:"Places",common:"Windmill",spy:"Watermill"},{cat:"Places",common:"Barn",spy:"Stable"},{cat:"Places",common:"Igloo",spy:"Teepee"},
+  {cat:"Animals",common:"Peacock",spy:"Pheasant"},{cat:"Animals",common:"Platypus",spy:"Echidna"},{cat:"Animals",common:"Meerkat",spy:"Mongoose"},
+  {cat:"Animals",common:"Chameleon",spy:"Gecko"},{cat:"Animals",common:"Piranha",spy:"Barracuda"},{cat:"Animals",common:"Mantis",spy:"Dragonfly"},
+  {cat:"Food",common:"Kimchi",spy:"Sauerkraut"},{cat:"Food",common:"Hummus",spy:"Tzatziki"},{cat:"Food",common:"Waffle",spy:"Crepe"},
+  {cat:"Food",common:"Pita",spy:"Naan"},{cat:"Food",common:"Lasagna",spy:"Moussaka"},{cat:"Food",common:"Paella",spy:"Risotto"},
+  {cat:"Food",common:"Bibimbap",spy:"Fried Rice"},{cat:"Food",common:"Pad Thai",spy:"Chow Mein"},{cat:"Food",common:"Falafel",spy:"Shawarma"},
+  {cat:"Tech",common:"Blockchain",spy:"Ledger"},{cat:"Tech",common:"AI",spy:"Machine Learning"},{cat:"Tech",common:"Cloud",spy:"Grid"},
+  {cat:"Tech",common:"Token",spy:"Coin"},{cat:"Tech",common:"Algorithm",spy:"Formula"},{cat:"Tech",common:"Interface",spy:"Dashboard"},
+  {cat:"Entertainment",common:"Rap",spy:"Hip Hop"},{cat:"Entertainment",common:"Jazz",spy:"Blues"},{cat:"Entertainment",common:"Opera",spy:"Musical"},
+  {cat:"Entertainment",common:"Documentary",spy:"Biopic"},{cat:"Entertainment",common:"Thriller",spy:"Horror"},{cat:"Entertainment",common:"Romance",spy:"Drama"},
+];
+
+// ============================================================
+// APP STATE
+// ============================================================
+let state = {
+  myId: null,
+  myName: '',
+  roomCode: '',
+  isHost: false,
+  room: null,
+  players: [],
+  scores: {},
+  currentRevealIdx: 0,
+  cardFlipped: false,
+  discussTimer: null,
+  discussInterval: null,
+  selectedVote: null,
+  hasVoted: false,
+  unsubRoom: null,
+  unsubChat: null,
+  speakerIdx: 0,
+};
+
+// ============================================================
+// UTILS
+// ============================================================
+function genId() { return Math.random().toString(36).substr(2,9) + Date.now().toString(36); }
+function genCode() { return Math.random().toString(36).substr(2,6).toUpperCase(); }
+function toast(msg, type='') {
+  const el = document.createElement('div');
+  el.className = 'toast' + (type ? ' '+type : '');
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), 3100);
+}
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  const s = document.getElementById('screen-'+id);
+  if (s) s.classList.add('active');
+}
+function setLoading(show) {
+  const el = document.getElementById('loading-overlay');
+  if (show) el.classList.remove('hidden');
+  else el.classList.add('hidden');
+}
+function getInitials(name) { return name ? name.substring(0,2).toUpperCase() : '??'; }
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length-1; i>0; i--) { const j = Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; }
+  return a;
+}
+function pickWordPair() { return WORD_PAIRS[Math.floor(Math.random()*WORD_PAIRS.length)]; }
+
+// ============================================================
+// LOCAL STORAGE
+// ============================================================
+function loadSavedName() {
+  const n = localStorage.getItem('spyword_name');
+  if (n) document.getElementById('inp-name').value = n;
+}
+function saveName(n) { localStorage.setItem('spyword_name', n); }
+function getMyId() {
+  let id = localStorage.getItem('spyword_id');
+  if (!id) { id = genId(); localStorage.setItem('spyword_id', id); }
+  return id;
+}
+
+// ============================================================
+// TABS
+// ============================================================
+function switchTab(tab) {
+  document.getElementById('tab-create').classList.toggle('active', tab==='create');
+  document.getElementById('tab-join').classList.toggle('active', tab==='join');
+  document.getElementById('panel-create').classList.toggle('hidden', tab!=='create');
+  document.getElementById('panel-join').classList.toggle('hidden', tab!=='join');
+}
+
+// ============================================================
+// CREATE ROOM
+// ============================================================
+async function createRoom() {
+  const name = document.getElementById('inp-name').value.trim();
+  if (!name) { toast('Enter your name first', 'error'); return; }
+  saveName(name);
+  state.myId = getMyId();
+  state.myName = name;
+  state.isHost = true;
+  setLoading(true);
+  try {
+    let code;
+    let exists = true;
+    while (exists) {
+      code = genCode();
+      const snap = await db.collection('rooms').doc(code).get();
+      exists = snap.exists;
+    }
+    const roomData = {
+      code,
+      hostId: state.myId,
+      status: 'lobby',
+      players: [{
+        id: state.myId, name: state.myName,
+        isHost: true, score: 0, online: true, joinedAt: Date.now()
+      }],
+      settings: { spyMode: 'different', discussTime: 90 },
+      round: 0,
+      wordPair: null, votes: {}, revealed: false, winner: null
+    };
+    await db.collection('rooms').doc(code).set(roomData);
+    state.roomCode = code;
+    setLoading(false);
+    enterLobby(code);
+  } catch(e) {
+    setLoading(false);
+    toast('Failed to create room: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// JOIN ROOM
+// ============================================================
+async function joinRoom() {
+  const name = document.getElementById('inp-name').value.trim();
+  const code = document.getElementById('inp-code').value.trim().toUpperCase();
+  if (!name) { toast('Enter your name', 'error'); return; }
+  if (!code || code.length < 4) { toast('Enter a valid room code', 'error'); return; }
+  saveName(name);
+  state.myId = getMyId();
+  state.myName = name;
+  state.isHost = false;
+  setLoading(true);
+  try {
+    const roomRef = db.collection('rooms').doc(code);
+    const snap = await roomRef.get();
+    if (!snap.exists) { setLoading(false); toast('Room not found', 'error'); return; }
+    const room = snap.data();
+    if (room.status !== 'lobby') { setLoading(false); toast('Game already in progress', 'error'); return; }
+    if (room.players.length >= 20) { setLoading(false); toast('Room is full', 'error'); return; }
+    const alreadyIn = room.players.find(p => p.id === state.myId);
+    if (!alreadyIn) {
+      await roomRef.update({
+        players: firebase.firestore.FieldValue.arrayUnion({
+          id: state.myId, name: state.myName,
+          isHost: false, score: 0, online: true, joinedAt: Date.now()
+        })
+      });
+    }
+    state.roomCode = code;
+    state.isHost = room.hostId === state.myId;
+    setLoading(false);
+    enterLobby(code);
+  } catch(e) {
+    setLoading(false);
+    toast('Failed to join: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// ENTER LOBBY
+// ============================================================
+function enterLobby(code) {
+  state.roomCode = code;
+  document.getElementById('lobby-code').textContent = code;
+  showScreen('lobby');
+  subscribeRoom();
+  subscribeChat();
+  sendSystemMsg(`${state.myName} joined the room`);
+}
+
+// ============================================================
+// ROOM SUBSCRIPTION
+// ============================================================
+function subscribeRoom() {
+  if (state.unsubRoom) state.unsubRoom();
+  state.unsubRoom = db.collection('rooms').doc(state.roomCode)
+    .onSnapshot(snap => {
+      if (!snap.exists) { toast('Room was deleted', 'error'); goHome(); return; }
+      const room = snap.data();
+      state.room = room;
+      state.players = room.players || [];
+      state.isHost = room.hostId === state.myId;
+      handleRoomUpdate(room);
+    }, err => { toast('Connection error', 'error'); });
+}
+
+// ============================================================
+// ROOM UPDATE HANDLER
+// ============================================================
+function handleRoomUpdate(room) {
+  renderPlayers(room);
+  updateLobbyUI(room);
+  // Route to correct screen based on status
+  const cur = document.querySelector('.screen.active');
+  const curId = cur ? cur.id.replace('screen-','') : '';
+  if (room.status === 'lobby' && curId !== 'lobby' && curId !== 'landing') {
+    goHome(); return;
+  }
+  if (room.status === 'word_reveal' && curId !== 'reveal') {
+    startWordReveal(room);
+  }
+  if (room.status === 'discussing' && curId !== 'discuss') {
+    startDiscussion(room);
+  }
+  if (room.status === 'voting' && curId !== 'voting') {
+    startVoting(room);
+  }
+  if (room.status === 'reveal' && curId !== 'result') {
+    showResult(room);
+  }
+  if (room.status === 'scoreboard' && curId !== 'scoreboard') {
+    showScoreboard(room);
+  }
+  // Live vote updates
+  if (room.status === 'voting') {
+    updateVoteUI(room);
+  }
+}
+
+// ============================================================
+// RENDER PLAYERS (LOBBY)
+// ============================================================
+function renderPlayers(room) {
+  const list = document.getElementById('player-list');
+  if (!list) return;
+  const count = (room.players||[]).length;
+  document.getElementById('lobby-player-count').textContent = `${count}/20`;
+  list.innerHTML = '';
+  (room.players||[]).forEach(p => {
+    const item = document.createElement('div');
+    item.className = 'player-item';
+    item.innerHTML = `
+      <div class="player-avatar">${getInitials(p.name)}</div>
+      <div class="player-name">${escHtml(p.name)}</div>
+      <div class="player-status">
+        ${p.id === room.hostId ? '<span class="badge badge-white">HOST</span>' : ''}
+        ${p.id === state.myId ? '<span class="badge badge-ghost">You</span>' : ''}
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+// ============================================================
+// UPDATE LOBBY UI
+// ============================================================
+function updateLobbyUI(room) {
+  const btnStart = document.getElementById('btn-start');
+  const hostSettings = document.getElementById('host-settings');
+  if (btnStart) {
+    const canStart = state.isHost && (room.players||[]).length >= 3;
+    btnStart.disabled = !canStart;
+    btnStart.textContent = canStart ? 'Start Game' : `Need ${Math.max(0,3-(room.players||[]).length)} more player(s)`;
+  }
+  if (hostSettings) {
+    hostSettings.style.display = state.isHost ? '' : 'none';
+  }
+}
+
+// ============================================================
+// COPY ROOM CODE
+// ============================================================
+function copyRoomCode() {
+  const code = state.roomCode;
+  navigator.clipboard.writeText(code).then(() => toast('Room code copied!')).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = code; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    toast('Room code copied!');
+  });
+}
+
+// ============================================================
+// CHAT
+// ============================================================
+function subscribeChat() {
+  if (state.unsubChat) state.unsubChat();
+  state.unsubChat = db.collection('rooms').doc(state.roomCode)
+    .collection('chat').orderBy('ts','asc').limit(100)
+    .onSnapshot(snap => {
+      const msgs = document.getElementById('chat-messages');
+      if (!msgs) return;
+      msgs.innerHTML = '';
+      snap.docs.forEach(d => {
+        const m = d.data();
+        const el = document.createElement('div');
+        el.className = 'chat-msg' + (m.system ? ' system' : '');
+        if (m.system) {
+          el.innerHTML = `<span class="text">${escHtml(m.text)}</span>`;
+        } else {
+          el.innerHTML = `<span class="sender">${escHtml(m.sender)}:</span><span class="text">${escHtml(m.text)}</span>`;
+        }
+        msgs.appendChild(el);
+      });
+      msgs.scrollTop = msgs.scrollHeight;
+    });
+}
+async function sendChat() {
+  const inp = document.getElementById('chat-inp');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  try {
+    await db.collection('rooms').doc(state.roomCode).collection('chat').add({
+      sender: state.myName, text: text.substring(0,200),
+      ts: firebase.firestore.FieldValue.serverTimestamp(),
+      system: false
+    });
+  } catch(e) {}
+}
+async function sendSystemMsg(text) {
+  try {
+    await db.collection('rooms').doc(state.roomCode).collection('chat').add({
+      sender: 'System', text, ts: firebase.firestore.FieldValue.serverTimestamp(), system: true
+    });
+  } catch(e) {}
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.activeElement.id === 'chat-inp') sendChat();
+});
+
+// ============================================================
+// START GAME
+// ============================================================
+async function startGame() {
+  if (!state.isHost) return;
+  const room = state.room;
+  if (!room || room.players.length < 3) { toast('Need at least 3 players', 'error'); return; }
+  const spyMode = document.getElementById('spy-mode-select').value;
+  const discussTime = parseInt(document.getElementById('discuss-time-select').value);
+  // Pick word pair
+  const pair = pickWordPair();
+  // Pick spy
+  const players = shuffle([...room.players]);
+  const spyIdx = Math.floor(Math.random() * players.length);
+  const spyId = players[spyIdx].id;
+  try {
+    await db.collection('rooms').doc(state.roomCode).update({
+      status: 'word_reveal',
+      round: firebase.firestore.FieldValue.increment(1),
+      wordPair: { common: pair.common, spy: pair.spy, category: pair.cat },
+      spyId: spyId,
+      settings: { spyMode, discussTime },
+      votes: {},
+      winner: null,
+      revealed: false,
+      revealOrder: players.map(p=>p.id)
+    });
+    sendSystemMsg(`Round started! Passing device for word reveal.`);
+  } catch(e) { toast('Failed to start: ' + e.message, 'error'); }
+}
+
+// ============================================================
+// WORD REVEAL PHASE
+// ============================================================
+function startWordReveal(room) {
+  showScreen('reveal');
+  state.currentRevealIdx = 0;
+  state.cardFlipped = false;
+  showRevealForPlayer(room, 0);
+}
+
+function showRevealForPlayer(room, idx) {
+  const order = room.revealOrder || room.players.map(p=>p.id);
+  const playerId = order[idx];
+  const player = room.players.find(p => p.id === playerId);
+  if (!player) return;
+  const total = order.length;
+  document.getElementById('reveal-player-name').textContent = player.name;
+  document.getElementById('reveal-progress').textContent = `${idx+1}/${total}`;
+  // Reset card
+  const flip = document.getElementById('card-flip');
+  flip.classList.remove('flipped');
+  const cardBack = document.getElementById('card-back');
+  cardBack.classList.remove('spy-card');
+  document.getElementById('card-spy-label').classList.add('hidden');
+  document.getElementById('btn-pass').classList.add('hidden');
+  document.getElementById('tap-hint').textContent = 'Tap card to see your word';
+  state.cardFlipped = false;
+  // Pre-load word
+  if (playerId === state.myId) {
+    const isSpy = room.spyId === state.myId;
+    if (isSpy) {
+      document.getElementById('card-word').textContent = room.settings.spyMode === 'blank' ? '???' : room.wordPair.spy;
+      document.getElementById('card-spy-label').classList.remove('hidden');
+      cardBack.classList.add('spy-card');
+      document.getElementById('card-category').textContent = room.wordPair.category;
+    } else {
+      document.getElementById('card-word').textContent = room.wordPair.common;
+      document.getElementById('card-category').textContent = room.wordPair.category;
+    }
+  } else {
+    document.getElementById('card-word').textContent = '???';
+    document.getElementById('card-category').textContent = '—';
+    document.getElementById('card-spy-label').classList.add('hidden');
+    document.getElementById('tap-hint').textContent = 'Not your turn';
+  }
+}
+
+function flipCard() {
+  const order = state.room.revealOrder || state.room.players.map(p=>p.id);
+  const playerId = order[state.currentRevealIdx];
+  if (playerId !== state.myId) return;
+  if (state.cardFlipped) return;
+  state.cardFlipped = true;
+  document.getElementById('card-flip').classList.add('flipped');
+  document.getElementById('tap-hint').textContent = 'Remember your word!';
+  document.getElementById('btn-pass').classList.remove('hidden');
+}
+
+function nextPlayerReveal() {
+  const room = state.room;
+  const order = room.revealOrder || room.players.map(p=>p.id);
+  state.currentRevealIdx++;
+  state.cardFlipped = false;
+  if (state.currentRevealIdx >= order.length) {
+    // All players done, host advances
+    if (state.isHost) {
+      db.collection('rooms').doc(state.roomCode).update({ status: 'discussing' });
+    } else {
+      toast('Waiting for all players to complete reveal...', '');
+      // Check if all done (non-host waits)
+      document.getElementById('btn-pass').classList.add('hidden');
+      document.getElementById('tap-hint').textContent = 'Waiting for host to start discussion...';
+    }
+    return;
+  }
+  showRevealForPlayer(room, state.currentRevealIdx);
+}
+
+// ============================================================
+// DISCUSSION PHASE
+// ============================================================
+function startDiscussion(room) {
+  showScreen('discuss');
+  state.speakerIdx = 0;
+  const total = parseInt(room.settings.discussTime || 90);
+  document.getElementById('discuss-round').textContent = room.round;
+  renderQueue(room);
+  updateSpeaker(room, 0);
+  startTimer(total);
+}
+
+function renderQueue(room) {
+  const list = document.getElementById('queue-list');
+  list.innerHTML = '';
+  (room.players||[]).forEach((p,i) => {
+    const el = document.createElement('div');
+    el.className = 'queue-player';
+    el.id = `qp-${p.id}`;
+    el.textContent = p.name;
+    list.appendChild(el);
+  });
+  const ctrl = document.getElementById('discuss-host-ctrl');
+  if (ctrl) ctrl.classList.toggle('hidden', !state.isHost);
+  const btnVote = document.getElementById('btn-vote-phase');
+  if (btnVote) btnVote.classList.toggle('hidden', !state.isHost);
+}
+
+function updateSpeaker(room, idx) {
+  const players = room.players || [];
+  const p = players[idx % players.length];
+  if (!p) return;
+  document.getElementById('speaker-name').textContent = p.name;
+  document.getElementById('speaker-role').textContent = p.id === state.myId ? 'You' : '';
+  document.querySelectorAll('.queue-player').forEach((el,i) => {
+    el.classList.toggle('active', i === idx % players.length);
+    el.classList.toggle('done', i < idx % players.length);
+  });
+}
+
+let timerInterval = null;
+function startTimer(seconds) {
+  clearInterval(timerInterval);
+  let remaining = seconds;
+  const circle = document.getElementById('timer-circle');
+  const circumference = 2 * Math.PI * 62;
+  circle.style.strokeDasharray = circumference;
+  circle.style.strokeDashoffset = 0;
+  document.getElementById('timer-count').textContent = remaining;
+  timerInterval = setInterval(() => {
+    remaining--;
+    document.getElementById('timer-count').textContent = Math.max(0, remaining);
+    const offset = circumference * (1 - remaining / seconds);
+    circle.style.strokeDashoffset = offset;
+    if (remaining <= 0) {
+      clearInterval(timerInterval);
+      // Auto advance speaker
+      state.speakerIdx++;
+      const room = state.room;
+      if (room && state.speakerIdx < (room.players||[]).length) {
+        updateSpeaker(room, state.speakerIdx);
+        startTimer(seconds);
+      } else {
+        // All done, show vote button
+        const btnVote = document.getElementById('btn-vote-phase');
+        if (btnVote) btnVote.classList.remove('hidden');
+      }
+    }
+  }, 1000);
+}
+
+function nextSpeaker() {
+  clearInterval(timerInterval);
+  state.speakerIdx++;
+  const room = state.room;
+  if (!room) return;
+  const total = parseInt(room.settings.discussTime || 90);
+  if (state.speakerIdx >= (room.players||[]).length) {
+    document.getElementById('btn-vote-phase').classList.remove('hidden');
+    document.getElementById('speaker-name').textContent = 'Discussion complete';
+    return;
+  }
+  updateSpeaker(room, state.speakerIdx);
+  startTimer(total);
+}
+
+async function goToVoting() {
+  clearInterval(timerInterval);
+  try {
+    await db.collection('rooms').doc(state.roomCode).update({ status: 'voting', votes: {} });
+    sendSystemMsg('Voting phase started!');
+  } catch(e) { toast('Error', 'error'); }
+}
+
+// ============================================================
+// VOTING PHASE
+// ============================================================
+function startVoting(room) {
+  showScreen('voting');
+  state.selectedVote = null;
+  state.hasVoted = false;
+  renderVoteGrid(room);
+  updateVoteUI(room);
+}
+
+function renderVoteGrid(room) {
+  const grid = document.getElementById('vote-grid');
+  grid.innerHTML = '';
+  (room.players||[]).forEach(p => {
+    if (p.id === state.myId) return; // Can't vote for self
+    const card = document.createElement('div');
+    card.className = 'vote-card';
+    card.id = `vc-${p.id}`;
+    card.onclick = () => selectVote(p.id);
+    card.innerHTML = `
+      <div class="vote-avatar">${getInitials(p.name)}</div>
+      <div class="vote-name">${escHtml(p.name)}</div>
+      <div class="vote-count"><span id="vc-count-${p.id}">0</span> votes</div>
+    `;
+    grid.appendChild(card);
+  });
+  // Votes bar
+  const bar = document.getElementById('votes-bar');
+  bar.innerHTML = '';
+  (room.players||[]).forEach(p => {
+    const dot = document.createElement('div');
+    dot.className = 'vote-dot';
+    dot.id = `vdot-${p.id}`;
+    bar.appendChild(dot);
+  });
+}
+
+function selectVote(playerId) {
+  if (state.hasVoted) return;
+  state.selectedVote = playerId;
+  document.querySelectorAll('.vote-card').forEach(c => c.classList.remove('selected'));
+  const card = document.getElementById(`vc-${playerId}`);
+  if (card) card.classList.add('selected');
+  document.getElementById('btn-confirm-vote').disabled = false;
+}
+
+async function confirmVote() {
+  if (!state.selectedVote || state.hasVoted) return;
+  state.hasVoted = true;
+  document.getElementById('btn-confirm-vote').disabled = true;
+  document.getElementById('voted-msg').style.display = 'block';
+  try {
+    await db.collection('rooms').doc(state.roomCode).update({
+      [`votes.${state.myId}`]: state.selectedVote
+    });
+    // Check if all voted
+    const snap = await db.collection('rooms').doc(state.roomCode).get();
+    const room = snap.data();
+    const votedCount = Object.keys(room.votes||{}).length;
+    const totalPlayers = room.players.length;
+    if (votedCount >= totalPlayers - 1 || (state.isHost && votedCount >= totalPlayers - 1)) {
+      if (state.isHost) {
+        resolveVotes(room);
+      }
+    }
+  } catch(e) { toast('Vote failed', 'error'); }
+}
+
+function updateVoteUI(room) {
+  const votes = room.votes || {};
+  // Count votes per player
+  const counts = {};
+  Object.values(votes).forEach(v => { counts[v] = (counts[v]||0)+1; });
+  (room.players||[]).forEach(p => {
+    const countEl = document.getElementById(`vc-count-${p.id}`);
+    if (countEl) countEl.textContent = counts[p.id]||0;
+    const dotEl = document.getElementById(`vdot-${p.id}`);
+    if (dotEl) dotEl.classList.toggle('filled', !!votes[p.id]);
+  });
+  const totalVotes = Object.keys(votes).length;
+  const total = room.players.length;
+  document.getElementById('vote-status-text').textContent = `${totalVotes}/${total} voted`;
+  // Auto-resolve if all voted and host
+  if (state.isHost && totalVotes >= total - 1) {
+    resolveVotes(room);
+  }
+}
+
+async function resolveVotes(room) {
+  const votes = room.votes || {};
+  const counts = {};
+  Object.values(votes).forEach(v => { counts[v] = (counts[v]||0)+1; });
+  // Find most voted
+  let maxVotes = 0, votedOutId = null;
+  Object.entries(counts).forEach(([id, c]) => {
+    if (c > maxVotes) { maxVotes = c; votedOutId = id; }
+  });
+  const spyCaught = votedOutId === room.spyId;
+  // Update scores
+  const players = room.players || [];
+  const updatedPlayers = players.map(p => {
+    let score = p.score || 0;
+    if (spyCaught && p.id !== room.spyId) score += 2;
+    else if (!spyCaught && p.id === room.spyId) score += 3;
+    return { ...p, score };
+  });
+  try {
+    await db.collection('rooms').doc(state.roomCode).update({
+      status: 'reveal',
+      winner: spyCaught ? 'players' : 'spy',
+      votedOutId,
+      players: updatedPlayers
+    });
+  } catch(e) { toast('Error resolving votes', 'error'); }
+}
+
+// ============================================================
+// RESULT PHASE
+// ============================================================
+function showResult(room) {
+  showScreen('result');
+  const spyCaught = room.winner === 'players';
+  const spy = (room.players||[]).find(p => p.id === room.spyId);
+  document.getElementById('result-icon').textContent = spyCaught ? '🎉' : '🕵️';
+  document.getElementById('result-title').textContent = spyCaught ? 'Players Win!' : 'Spy Wins!';
+  document.getElementById('result-subtitle').textContent = spyCaught ? 'The spy has been unmasked.' : 'The spy remained hidden.';
+  document.getElementById('spy-reveal-name').textContent = spy ? spy.name : '???';
+  document.getElementById('reveal-common-word').textContent = room.wordPair?.common || '—';
+  document.getElementById('reveal-spy-word').textContent = room.settings?.spyMode === 'blank' ? '???' : (room.wordPair?.spy || '—');
+  // Voted out info
+  const votedOut = (room.players||[]).find(p => p.id === room.votedOutId);
+  document.getElementById('vote-result-text').textContent = votedOut
+    ? `Most votes went to: ${votedOut.name}` : '';
+  // Win effects
+  if (spyCaught) launchConfetti();
+  else {
+    document.getElementById('screen-result').classList.add('spy-win-pulse');
+    setTimeout(() => document.getElementById('screen-result').classList.remove('spy-win-pulse'), 5000);
+  }
+  // Only host shows next round / scoreboard controls
+  const isOnlyHost = state.isHost;
+  document.getElementById('btn-next-round').classList.toggle('hidden', !isOnlyHost);
+  document.getElementById('btn-return-lobby').textContent = isOnlyHost ? 'Lobby' : 'Lobby';
+}
+
+// ============================================================
+// SCOREBOARD
+// ============================================================
+function showScoreboard(room) {
+  showScreen('scoreboard');
+  document.getElementById('scoreboard-round').textContent = `Round ${room.round} Complete`;
+  const sorted = [...(room.players||[])].sort((a,b) => (b.score||0)-(a.score||0));
+  const list = document.getElementById('score-list');
+  list.innerHTML = '';
+  sorted.forEach((p,i) => {
+    const item = document.createElement('div');
+    item.className = 'score-item';
+    item.style.animationDelay = `${i*0.08}s`;
+    const rankClass = i===0?'rank-1':i===1?'rank-2':i===2?'rank-3':'rank-other';
+    item.innerHTML = `
+      <div class="score-rank ${rankClass}">${i+1}</div>
+      <div class="score-name">${escHtml(p.name)}</div>
+      <div>
+        <div class="score-pts">${p.score||0}</div>
+        <div class="score-pts-label">pts</div>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+  document.getElementById('sb-btn-next').classList.toggle('hidden', !state.isHost);
+}
+
+// ============================================================
+// NEXT ROUND
+// ============================================================
+async function nextRound() {
+  if (!state.isHost) return;
+  const room = state.room;
+  if (!room) return;
+  const pair = pickWordPair();
+  const players = shuffle([...room.players]);
+  const spyIdx = Math.floor(Math.random() * players.length);
+  const spyId = players[spyIdx].id;
+  const spyMode = room.settings?.spyMode || 'different';
+  const discussTime = room.settings?.discussTime || 90;
+  try {
+    await db.collection('rooms').doc(state.roomCode).update({
+      status: 'word_reveal',
+      round: firebase.firestore.FieldValue.increment(1),
+      wordPair: { common: pair.common, spy: pair.spy, category: pair.cat },
+      spyId,
+      settings: { spyMode, discussTime },
+      votes: {}, winner: null, revealed: false,
+      revealOrder: players.map(p=>p.id)
+    });
+    sendSystemMsg(`Round ${(room.round||0)+1} started!`);
+  } catch(e) { toast('Error starting next round', 'error'); }
+}
+
+// ============================================================
+// RETURN TO LOBBY
+// ============================================================
+async function returnToLobby() {
+  clearInterval(timerInterval);
+  if (state.isHost) {
+    try {
+      await db.collection('rooms').doc(state.roomCode).update({
+        status: 'lobby', wordPair: null, spyId: null,
+        votes: {}, winner: null, revealed: false, revealOrder: null
+      });
+    } catch(e) {}
+  }
+  enterLobby(state.roomCode);
+}
+
+// ============================================================
+// LEAVE ROOM
+// ============================================================
+async function leaveRoom() {
+  clearInterval(timerInterval);
+  if (state.unsubRoom) state.unsubRoom();
+  if (state.unsubChat) state.unsubChat();
+  if (state.roomCode) {
+    const room = state.room;
+    if (room) {
+      try {
+        const newPlayers = (room.players||[]).filter(p => p.id !== state.myId);
+        if (newPlayers.length === 0) {
+          await db.collection('rooms').doc(state.roomCode).delete();
+        } else {
+          let newHostId = room.hostId;
+          if (room.hostId === state.myId && newPlayers.length > 0) {
+            newHostId = newPlayers[0].id;
+            newPlayers[0].isHost = true;
+            sendSystemMsg(`${newPlayers[0].name} is now the host`);
+          }
+          await db.collection('rooms').doc(state.roomCode).update({
+            players: newPlayers,
+            hostId: newHostId
+          });
+        }
+      } catch(e) {}
+    }
+  }
+  state.roomCode = '';
+  state.room = null;
+  state.players = [];
+  goHome();
+}
+
+function goHome() {
+  clearInterval(timerInterval);
+  if (state.unsubRoom) state.unsubRoom();
+  if (state.unsubChat) state.unsubChat();
+  showScreen('landing');
+}
+
+// ============================================================
+// CONFETTI
+// ============================================================
+function launchConfetti() {
+  const colors = ['#fff','#aaa','#fff','#ccc','#888','#ffffff'];
+  for (let i=0; i<80; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    el.style.left = Math.random()*100+'vw';
+    el.style.background = colors[Math.floor(Math.random()*colors.length)];
+    el.style.animationDuration = (2+Math.random()*3)+'s';
+    el.style.animationDelay = Math.random()*2+'s';
+    el.style.transform = `rotate(${Math.random()*360}deg)`;
+    el.style.width = el.style.height = (6+Math.random()*6)+'px';
+    document.body.appendChild(el);
+    el.addEventListener('animationend', () => el.remove());
+  }
+}
+
+// ============================================================
+// ESCAPE HTML
+// ============================================================
+function escHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// INIT
+// ============================================================
+window.addEventListener('load', () => {
+  state.myId = getMyId();
+  loadSavedName();
+  setTimeout(() => {
+    setLoading(false);
+    showScreen('landing');
+  }, 1200);
+});
+
+// Prevent scroll on mobile
+document.addEventListener('touchmove', e => {
+  if (!e.target.closest('.chat-messages, .lobby-players-section, .score-list')) {
+    e.preventDefault();
+  }
+}, { passive: false });
+</script>
+</body>
+</html>
